@@ -1,12 +1,769 @@
-<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#101b30"><title>19 • Fényvillamos</title><style>
-*{box-sizing:border-box}body{margin:0;background:#101b30;color:#f5f7ff;font:16px system-ui,sans-serif}main{max-width:620px;margin:auto;padding:20px}h1{font-size:30px;margin:0;color:#ffda78}p{line-height:1.5}label{display:block;color:#b9c9df;margin:16px 0 6px}input,select,button{width:100%;font:inherit;padding:13px;border:1px solid #536781;border-radius:12px;background:#22344e;color:white}button{background:#ffda78;color:#152239;font-weight:bold;margin-top:12px}#matches button{background:#22344e;color:white;text-align:left;margin-top:5px}#board{background:#182941;border:1px solid #52647e;border-radius:20px;padding:18px;margin-top:20px}h2{font-size:24px;margin:8px 0}h3{font-size:15px;color:#ffda78;min-height:44px;margin:0 0 10px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dir{background:#243953;border-radius:12px;padding:12px;min-width:0}.time{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin:8px 0}.note{font-size:12px;color:#c5d2e6}.tag{font-size:13px;color:#ffda78}footer{font-size:12px;color:#aabbd1;margin-top:20px}@media(max-width:350px){main{padding:10px}.dir{padding:8px}.time{font-size:25px}}
-</style><main><h1>19 ❄ Fényvillamos</h1><p>Budapest · Bem rakpart · 2026/27</p><label for="q">Megálló keresése</label><input id="q" placeholder="Pl. Batthyány, Gellért…" autocomplete="off"><div id="matches"></div><label for="stop">Megálló kiválasztása</label><select id="stop"></select><label for="day">Közlekedési nap</label><select id="day"><option value="2026. december 3.">2026. december 3.</option><option selected value="2026. december 10.">2026. december 10.</option><option value="2026. december 17.">2026. december 17.</option><option value="2027. január 7.">2027. január 7.</option></select><section id="board"><div class="tag">19 ❄ • MENETREND</div><h2 id="name"></h2><p id="date" class="note"></p><div class="cols" id="cols"></div><p class="note">* Csak a Csóka utcáig közlekedik. A végállomási időpontok érkezések. Akadálymentes jármű nem közlekedik.</p></section><button id="save">Menetrend mentése képként (PNG)</button><footer>Forrás: a két feltöltött BKK-menetrend (1789985.pdf, 1790054.pdf). Számított menetrendi időpontok, nem élő adatok.</footer></main><script>
-const names=['Bécsi út / Vörösvári út','Váradi utca','Szent Margit Kórház','Selmeci utca','Katinyi mártírok parkja','Kolosy tér','Zsigmond tér','Komjádi Béla utca','Szent Lukács Gyógyfürdő','Margit híd, budai hídfő H','Bem József tér','Batthyány tér M+H','Halász utca','Clark Ádám tér','Várkert Bazár','Rudas Gyógyfürdő','Szent Gellért tér – Műegyetem M','Gárdonyi tér','Móricz Zsigmond körtér M','Kosztolányi Dezső tér','Karolina út','Csóka utca (Karinthy Színház)','Szent Gellért-templom','Kelenföld vasútállomás M'];
-const south=[0,1,2,3,5,6,8,9,10,12,14,16,16,18,20,21,24,26,29,31,32,33,35,37],north=[36,32,31,30,29,27,26,25,24,23,21,20,19,17,15,14,12,10,8,6,4,2,1,0];
-const $=id=>document.getElementById(id), norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();names.forEach((n,i)=>$('stop').add(new Option(n,i)));$('stop').value=11;
-const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-function data(){let i=+$('stop').value;return [{title:'Kelenföld felé',times:[993,1092,1219].map(n=>fmt(n+south[i])).concat(i<=21?[fmt(1321+south[i])+' *']:[]),note:i===23?'Érkezés':i===21?'* Érkezés a rövidített járattal':''},{title:'Bécsi út felé',times:[1048,1142,1268].map(n=>fmt(n+north[i])),note:i===0?'Végállomási érkezés; előző azonos nevű megálló: '+[1048,1142,1268].map(n=>fmt(n+34)).join(', '):''}]}
-function render(){$('name').textContent=names[+$('stop').value];$('date').textContent=$('day').value+' • csütörtök';$('cols').replaceChildren();data().forEach(d=>{let e=document.createElement('div');e.className='dir';let h=document.createElement('h3');h.textContent=d.title;e.append(h);d.times.forEach(t=>{let p=document.createElement('div');p.className='time';p.textContent=t;e.append(p)});let p=document.createElement('div');p.className='note';p.textContent=d.note;e.append(p);$('cols').append(e)})}
-$('q').oninput=()=>{let m=$('matches');m.replaceChildren();if(!$('q').value.trim())return;names.forEach((n,i)=>{if(norm(n).includes(norm($('q').value))){let b=document.createElement('button');b.textContent=n;b.onclick=()=>{$('stop').value=i;$('q').value='';m.replaceChildren();render()};m.append(b)}});if(!m.children.length)m.textContent='Nincs találat.'};$('stop').onchange=$('day').onchange=render;render();
-$('save').onclick=()=>{let c=document.createElement('canvas');c.width=900;c.height=950;let x=c.getContext('2d');x.fillStyle='#182941';x.fillRect(0,0,900,950);function text(s,a,b,size,color='#fff',max=820){x.font='bold '+size+'px system-ui';x.fillStyle=color;x.fillText(s,a,b,max)}text('19 ❄ FÉNYVILLAMOS',40,70,42,'#ffda78');text($('name').textContent,40,140,38);text($('date').textContent,40,190,25,'#c5d2e6');data().forEach((d,i)=>{let a=40+i*420;x.fillStyle='#243953';x.fillRect(a,230,400,490);text(d.title,a+18,280,29,'#ffda78',365);d.times.forEach((t,j)=>text(t,a+18,350+j*72,52));if(d.note){let words=d.note.split(' '),line='',y=650;for(let w of words){if((line+w).length>30){text(line,a+18,y,19,'#c5d2e6',365);y+=25;line=''}line+=w+' '}text(line,a+18,y,19,'#c5d2e6',365)}});text('* Csak a Csóka utcáig közlekedik.',40,775,23,'#c5d2e6');text('Végállomáson érkezési idő. Nem élő adat.',40,815,23,'#c5d2e6');text('Akadálymentes jármű nem közlekedik.',40,855,23,'#c5d2e6');text('Forrás: BKK • 2026/27',40,910,22,'#ffda78');let a=document.createElement('a');a.download='fenyvillamos.png';a.href=c.toDataURL('image/png');a.click()};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.error);</script></html>
+
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14243c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fényvillamos">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Fényvillamos 2.0 – AZso Edition</title>
+
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #14243c;
+  --panel: #243953;
+  --gold: #ffda78;
+  --muted: #aebed2;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #0c1728;
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  padding: env(safe-area-inset-top) 0
+    env(safe-area-inset-bottom);
+}
+
+.app {
+  max-width: 600px;
+  margin: auto;
+  padding: 22px 18px;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+header {
+  text-align: center;
+  padding: 18px 0 24px;
+}
+
+.logo { font-size: 46px; }
+
+h1 {
+  font-size: 26px;
+  letter-spacing: 1px;
+  color: var(--gold);
+  margin: 10px 0 4px;
+}
+
+.subtitle {
+  font-size: 13px;
+  letter-spacing: 3px;
+  color: var(--muted);
+}
+
+.today {
+  background: var(--panel);
+  border: 1px solid #536781;
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 24px;
+}
+
+.today-route {
+  color: var(--gold);
+  font-size: 34px;
+  font-weight: 800;
+  margin: 8px 0;
+}
+
+.small {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+
+label {
+  display: block;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  margin: 18px 0 8px;
+}
+
+select, button {
+  width: 100%;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 16px;
+  min-height: 50px;
+}
+
+select {
+  padding: 12px;
+  color: white;
+  background: var(--panel);
+  border: 1px solid #526781;
+}
+
+button {
+  background: var(--gold);
+  color: #14243c;
+  border: 0;
+  padding: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--gold);
+  border: 1px solid var(--gold);
+  margin-top: 12px;
+}
+
+#result {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid #536781;
+}
+
+.stop-title {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 8px 0;
+}
+
+.date-title {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+
+.directions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.direction {
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.direction:only-child {
+  grid-column: 1 / -1;
+}
+
+.direction-title {
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 42px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.time {
+  font-size: 30px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin: 8px 0;
+}
+
+.past { opacity: .42; }
+
+.next {
+  background: var(--gold);
+  color: #14243c;
+  border-radius: 8px;
+  padding: 6px;
+}
+
+.note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  margin: 3px 0 12px;
+}
+
+.next .note { color: #14243c; }
+
+.notice {
+  color: var(--gold);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 16px 0;
+}
+
+footer {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+  margin-top: 30px;
+  padding: 18px 0;
+  border-top: 1px solid #536781;
+}
+
+footer a { color: var(--gold); }
+
+@media (max-width: 350px) {
+  .directions { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+
+<body>
+<main class="app">
+
+<header>
+  <div class="logo">🚋❄️</div>
+  <h1>FÉNYVILLAMOS 2.0</h1>
+  <div class="subtitle">AZso EDITION</div>
+  <p class="small">BUDAPEST · 2026/2027</p>
+</header>
+
+<section class="today">
+  <div class="small" id="todayDate"></div>
+  <div class="today-route" id="todayRoute"></div>
+  <div id="todayInfo"></div>
+  <button class="secondary" id="todayButton">
+    Mai járat kiválasztása
+  </button>
+</section>
+
+<label for="route">01 · JÁRAT</label>
+<select id="route"></select>
+
+<label for="date">02 · KÖZLEKEDÉSI NAP</label>
+<select id="date"></select>
+
+<label for="stop">03 · MEGÁLLÓ</label>
+<select id="stop"></select>
+
+<section id="result"></section>
+
+<button id="shareButton" style="margin-top:22px">
+  📷 Menetrend mentése / megosztása
+</button>
+
+<div id="status" class="notice" role="status"></div>
+
+<footer>
+  ❄ Ünnepi fények Budapest utcáin ❄
+  <br>
+  Forrás: BKK hivatalos menetrendi PDF-ek
+  <br>
+  Menetrend szerinti, számított időpontok.
+  <br>
+  Nem valós idejű utastájékoztatás.
+  <br>
+  <a href="https://bkk.hu/">bkk.hu</a>
+  · AZso Edition · v2.0
+</footer>
+
+</main>
+
+<script src="data.js"></script>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const route = $("route");
+const date = $("date");
+const stop = $("stop");
+
+const routes = Object.keys(DATA).sort(
+  (a,b) => a.localeCompare(b, "hu", {numeric:true})
+);
+
+function budapestNow() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Budapest",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+
+  const p = Object.fromEntries(
+    parts.map(x => [x.type, x.value])
+  );
+
+  return {
+    date: `${p.year}-${p.month}-${p.day}`,
+    minutes: Number(p.hour)*60 + Number(p.minute)
+  };
+}
+
+function dateLabel(d) {
+  return new Intl.DateTimeFormat("hu-HU", {
+    year:"numeric",
+    month:"long",
+    day:"numeric",
+    weekday:"long",
+    timeZone:"Europe/Budapest"
+  }).format(new Date(d+"T12:00:00Z"));
+}
+
+function clock(n) {
+  return String(Math.floor(n/60)%24).padStart(2,"0")
+    + ":" + String(n%60).padStart(2,"0");
+}
+
+function datesFor(r) {
+  return [...new Set(
+    DATA[r].flatMap(x => x.dates)
+  )].sort();
+}
+
+function option(select, value, text) {
+  const o = document.createElement("option");
+  o.value = value;
+  o.textContent = text;
+  select.appendChild(o);
+}
+
+function activeDirections() {
+  return DATA[route.value].filter(
+    x => x.dates.includes(date.value)
+  );
+}
+
+function readSaved(key) {
+  try { return localStorage.getItem(key); }
+  catch(e) { return null; }
+}
+
+function save(key,value) {
+  try { localStorage.setItem(key,value); }
+  catch(e) {}
+}
+
+function updateToday() {
+  const today = budapestNow().date;
+
+  const running = routes.filter(
+    r => datesFor(r).includes(today)
+  );
+
+  $("todayDate").textContent =
+    "MA · " + dateLabel(today);
+
+  if (running.length) {
+    $("todayRoute").textContent =
+      running.join(" / ") + " ❄";
+
+    const d = DATA[running[0]].find(
+      x => x.dates.includes(today)
+    );
+
+    $("todayInfo").textContent =
+      d.stops[0][0] + " ↔ " +
+      d.stops[d.stops.length-1][0];
+
+    $("todayButton").textContent =
+      "Mai járat kiválasztása";
+
+    $("todayButton").hidden = false;
+
+    $("todayButton").onclick = () => {
+      route.value = running[0];
+      updateDates(today);
+    };
+
+    return {route:running[0], date:today};
+  }
+
+  const future = routes.flatMap(r =>
+    datesFor(r).filter(d => d > today)
+      .map(d => ({route:r,date:d}))
+  ).sort((a,b) => a.date.localeCompare(b.date));
+
+  $("todayRoute").textContent =
+    "Ma nincs járat";
+
+  if (future.length) {
+    const next = future[0];
+
+    $("todayInfo").textContent =
+      "Következő elérhető menetrend: " +
+      next.route + " · " + dateLabel(next.date);
+
+    $("todayButton").hidden = false;
+
+    $("todayButton").textContent =
+      "Következő járat kiválasztása";
+
+    $("todayButton").onclick = () => {
+      route.value = next.route;
+      updateDates(next.date);
+    };
+
+    return next;
+  }
+
+  $("todayInfo").textContent =
+    "Nincs további menetrend az adatbázisban.";
+
+  $("todayButton").hidden = true;
+
+  return null;
+}
+
+function updateDates(preferred) {
+  const ds = datesFor(route.value);
+  const today = budapestNow().date;
+
+  date.innerHTML = "";
+
+  ds.forEach(d => option(
+    date, d,
+    dateLabel(d) + (d === today ? " – MA" : "")
+  ));
+
+  date.value = ds.includes(preferred)
+    ? preferred
+    : ds.find(d => d >= today) || ds[ds.length-1];
+
+  updateStops();
+}
+
+function updateStops() {
+  const previous = stop.value;
+
+  const names = [...new Set(
+    activeDirections().flatMap(
+      d => d.stops.map(s => s[0])
+    )
+  )];
+
+  stop.innerHTML = "";
+  names.forEach(n => option(stop,n,n));
+
+  const remembered = readSaved(
+    "fenyvillamos-stop-" + route.value
+  );
+
+  stop.value = names.includes(remembered)
+    ? remembered
+    : names.includes(previous)
+      ? previous
+      : names[0];
+
+  render();
+}
+
+function getSchedule() {
+  return activeDirections().map(d => {
+    const destination =
+      d.stops[d.stops.length-1][0];
+
+    const entries = [];
+
+    d.stops.forEach(([name,offset],index) => {
+      if (name !== stop.value) return;
+
+      d.trips.forEach(([start,limit]) => {
+        if (limit !== null && offset > limit) return;
+
+        const shortEnd = limit === null ? null :
+          d.stops.find(s => s[1] === limit);
+
+        const arrival =
+          index === d.stops.length-1 ||
+          (limit !== null && offset === limit);
+
+        const notes = [];
+
+        if (shortEnd) {
+          notes.push("Csak eddig: " + shortEnd[0]);
+        }
+
+        if (arrival) notes.push("Érkezés");
+
+        if (d.stops.filter(s => s[0]===name).length > 1) {
+          const following = d.stops[index+1];
+          if (following) {
+            notes.push("Következő: " + following[0]);
+          }
+        }
+
+        entries.push({
+          minutes:start+offset,
+          note:notes.join(" · "),
+          arrival
+        });
+      });
+    });
+
+    entries.sort((a,b) => a.minutes-b.minutes);
+
+    const circular =
+      d.stops[0][0] === destination;
+
+    return {
+      title:circular
+        ? "Körjárat · " + destination
+        : destination + " felé",
+      entries
+    };
+  }).filter(g => g.entries.length);
+}
+
+function make(tag,cls,text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function render() {
+  if (!stop.value) return;
+
+  const groups = getSchedule();
+  const now = budapestNow();
+  const isToday = date.value === now.date;
+
+  const next = isToday
+    ? Math.min(...groups.flatMap(g =>
+        g.entries.filter(e =>
+          !e.arrival && e.minutes >= now.minutes
+        ).map(e => e.minutes)
+      ))
+    : Infinity;
+
+  const result = $("result");
+  result.innerHTML = "";
+
+  result.appendChild(make(
+    "div","small",route.value+" ❄ FÉNYVILLAMOS"
+  ));
+
+  result.appendChild(make(
+    "div","stop-title",stop.value
+  ));
+
+  result.appendChild(make(
+    "div","date-title",dateLabel(date.value)
+  ));
+
+  const grid = make("div","directions");
+
+  groups.forEach(g => {
+    const panel = make("div","direction");
+
+    panel.appendChild(make(
+      "div","direction-title","➜ "+g.title
+    ));
+
+    g.entries.forEach(e => {
+      let cls = "time";
+
+      if (isToday && e.minutes < now.minutes) {
+        cls += " past";
+      }
+
+      if (!e.arrival && e.minutes === next) {
+        cls += " next";
+      }
+
+      const row = make("div",cls,clock(e.minutes));
+
+      if (e.minutes === next && !e.arrival) {
+        row.appendChild(make(
+          "div","note",
+          "Következő · "+
+          (e.minutes-now.minutes)+" perc"
+        ));
+      }
+
+      if (e.note) {
+        row.appendChild(make("div","note",e.note));
+      }
+
+      panel.appendChild(row);
+    });
+
+    grid.appendChild(panel);
+  });
+
+  result.appendChild(grid);
+
+  if (!groups.length) {
+    result.appendChild(make(
+      "p","notice","Nincs menetrendi adat."
+    ));
+  }
+
+  if (isToday && !Number.isFinite(next)) {
+    result.appendChild(make(
+      "p","notice",
+      "Ma nincs további menetrend szerinti indulás."
+    ));
+  }
+
+  save("fenyvillamos-stop-"+route.value,stop.value);
+}
+
+async function shareImage() {
+  const groups = getSchedule();
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+
+  const width = 1080;
+  const pad = 55;
+  const count = groups.reduce(
+    (n,g) => n + g.entries.length, 0
+  );
+
+  canvas.width = width;
+  canvas.height =
+    440 + groups.length*150 + count*155;
+
+  ctx.fillStyle = "#14243c";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  let y = 90;
+
+  function line(text,size,color,bold=false) {
+    ctx.fillStyle = color;
+    ctx.font =
+      (bold?"bold ":"")+size+"px sans-serif";
+
+    const words = text.split(" ");
+    let current = "";
+
+    words.forEach(word => {
+      const test = current
+        ? current+" "+word : word;
+
+      if (ctx.measureText(test).width > width-pad*2
+          && current) {
+        ctx.fillText(current,pad,y);
+        y += size*1.35;
+        current = word;
+      } else {
+        current = test;
+      }
+    });
+
+    ctx.fillText(current,pad,y);
+    y += size*1.4;
+  }
+
+  line("FÉNYVILLAMOS 2.0",58,"#ffda78",true);
+  line("AZso Edition · "+route.value,36,"#aebed2");
+  y += 25;
+
+  line(stop.value,48,"#ffffff",true);
+  line(dateLabel(date.value),32,"#aebed2");
+
+  groups.forEach(g => {
+    y += 35;
+    line(g.title,38,"#ffda78",true);
+
+    g.entries.forEach(e => {
+      line(clock(e.minutes),55,"#ffffff",true);
+      if (e.note) line(e.note,25,"#aebed2");
+    });
+  });
+
+  y += 35;
+  line("Forrás: BKK · Tervezett menetrend",26,"#aebed2");
+
+  const output = document.createElement("canvas");
+  output.width = width;
+  output.height = Math.min(canvas.height,y+30);
+
+  output.getContext("2d").drawImage(canvas,0,0);
+
+  output.toBlob(async blob => {
+    if (!blob) {
+      $("status").textContent =
+        "Nem sikerült elkészíteni a képet.";
+      return;
+    }
+
+    const file = new File(
+      [blob],"fenyvillamos.png",{type:"image/png"}
+    );
+
+    try {
+      if (navigator.canShare &&
+          navigator.canShare({files:[file]})) {
+        await navigator.share({
+          files:[file],
+          title:"Fényvillamos menetrend"
+        });
+        return;
+      }
+    } catch(e) {
+      if (e.name === "AbortError") return;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const img = document.createElement("img");
+
+    img.src = url;
+    img.style.width = "100%";
+    img.style.borderRadius = "12px";
+
+    $("status").textContent =
+      "iPhone-on tartsd nyomva a képet a mentéshez.";
+
+    $("status").appendChild(img);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fenyvillamos.png";
+    a.textContent = "PNG letöltése";
+    a.style.color = "#ffda78";
+
+    $("status").appendChild(a);
+
+  },"image/png");
+}
+
+const today = budapestNow().date;
+
+routes.forEach(r => option(
+  route,r,
+  r+" ❄ Fényvillamos"+
+  (datesFor(r).includes(today)?" – MA":"")
+));
+
+const initial = updateToday();
+
+route.value = initial ? initial.route : routes[0];
+
+updateDates(initial ? initial.date : today);
+
+route.addEventListener("change",() => {
+  updateDates(budapestNow().date);
+});
+
+date.addEventListener("change",updateStops);
+stop.addEventListener("change",render);
+
+$("shareButton").addEventListener("click",shareImage);
+
+setInterval(() => {
+  updateToday();
+  render();
+},30000);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js")
+    .catch(console.error);
+}
+</script>
+
+</body>
+</html>
