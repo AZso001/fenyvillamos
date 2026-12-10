@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Fényvillamos">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Fényvillamos 3.0 – AZso Edition</title>
+<title>Fényvillamos 3.1 – AZso Edition</title>
 
 <style>
 :root {
@@ -220,7 +220,7 @@ footer a { color: var(--gold); }
 
 <header>
   <div class="logo">🚋❄️</div>
-  <h1>FÉNYVILLAMOS 3.0</h1>
+  <h1>FÉNYVILLAMOS 3.1</h1>
   <div class="subtitle">AZso EDITION</div>
   <p class="small">BUDAPEST · 2026/2027</p>
 </header>
@@ -261,7 +261,7 @@ footer a { color: var(--gold); }
   Nem valós idejű utastájékoztatás.
   <br>
   <a href="https://bkk.hu/">bkk.hu</a>
-  · AZso Edition · v3.0
+  · AZso Edition · v3.1
 </footer>
 
 </main>
@@ -497,57 +497,197 @@ function updateStops() {
 }
 
 
+
+const MAIN_TERMINALS = {
+  "2": ["Közvágóhíd", "Jászai Mari tér"],
+  "12": ["Rákospalota", "Angyalföld"],
+  "14": ["Káposztásmegyer", "Lehel tér"],
+  "18": ["Szent János Kórház", "Savoya Park"],
+  "19": ["Kelenföld", "Bécsi út"],
+  "42": ["Tulipán utca", "Határ út"],
+  "47": ["Városház tér", "Deák Ferenc tér"],
+  "49": ["Kelenföld", "Deák Ferenc tér"],
+  "50": ["Béke tér", "Határ út"],
+  "56A": ["Móricz Zsigmond körtér", "Hűvösvölgy"],
+  "62A-69": ["Erdőkerülő utca", "Kőbánya alsó"]
+};
+
+function normalizeName(name) {
+  return String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function matchesTerminal(name, terminal) {
+  return normalizeName(name)
+    .includes(normalizeName(terminal));
+}
+
+function lastStop(trip) {
+  return trip.stops[trip.stops.length - 1][0];
+}
+
+function firstStop(trip) {
+  return trip.stops[0][0];
+}
+
+function directionScore(trip, reference) {
+  const edges = new Set();
+
+  for (let i = 0; i < reference.stops.length - 1; i++) {
+    edges.add(
+      normalizeName(reference.stops[i][0]) +
+      "|" +
+      normalizeName(reference.stops[i + 1][0])
+    );
+  }
+
+  let score = 0;
+
+  for (let i = 0; i < trip.stops.length - 1; i++) {
+    const edge =
+      normalizeName(trip.stops[i][0]) +
+      "|" +
+      normalizeName(trip.stops[i + 1][0]);
+
+    if (edges.has(edge)) score++;
+  }
+
+  return score;
+}
+
 function getSchedule() {
+  const trips = activeDirections();
+  const allTrips = DATA[route.value];
+  const terminals = MAIN_TERMINALS[route.value] || [];
+
+  const references = terminals.map(terminal => {
+    return allTrips
+      .filter(t =>
+        matchesTerminal(lastStop(t), terminal)
+      )
+      .sort((a,b) =>
+        b.stops.length - a.stops.length
+      )[0];
+  });
+
   const groups = new Map();
 
-  for (const trip of activeDirections()) {
-    trip.stops.forEach(([name,minutes,pickup],index) => {
+  function addEntry(key, title, entry, order) {
+    if (!groups.has(key)) {
+      groups.set(key, {
+        title,
+        order,
+        entries: []
+      });
+    }
+
+    groups.get(key).entries.push(entry);
+  }
+
+  for (const trip of trips) {
+    const end = lastStop(trip);
+    const start = firstStop(trip);
+
+    let direction = terminals.findIndex(
+      terminal => matchesTerminal(end, terminal)
+    );
+
+    if (direction === -1) {
+      const scores = references.map(ref =>
+        ref ? directionScore(trip, ref) : 0
+      );
+
+      const best = Math.max(0, ...scores);
+
+      if (
+        best > 0 &&
+        scores.filter(s => s === best).length === 1
+      ) {
+        direction = scores.indexOf(best);
+      }
+    }
+
+    const reference = references[direction];
+
+    const mainDestination = reference
+      ? lastStop(reference)
+      : end;
+
+    const shortTrip =
+      normalizeName(end) !==
+      normalizeName(mainDestination);
+
+    trip.stops.forEach(([name, minutes, pickup], index) => {
       if (name !== stop.value) return;
 
-      const arrival = index === trip.stops.length-1;
+      const arrival =
+        index === trip.stops.length - 1;
 
       if (!pickup && !arrival) return;
 
-      const destination = trip.destination;
-      const title = arrival
-        ? "Érkezés"
-        : destination + " felé";
-
-      if (!groups.has(title)) {
-        groups.set(title,{
-          title,
-          entries:[]
-        });
-      }
-
       const notes = [];
 
+      if (shortTrip && !arrival) {
+        notes.push("Csak eddig: " + end);
+      }
+
       if (arrival) {
-        notes.push("Végállomási érkezés");
+        notes.push("Itt befejezi útját");
       }
 
-      if (trip.stops.filter(s => s[0] === name).length > 1) {
-        const following = trip.stops[index+1];
+      const repeated = trip.stops.filter(
+        s => s[0] === name
+      ).length > 1;
 
-        if (following) {
-          notes.push("Következő: " + following[0]);
-        }
+      if (repeated && !arrival) {
+        notes.push(
+          "Következő: " + trip.stops[index + 1][0]
+        );
       }
 
-      groups.get(title).entries.push({
+      const entry = {
         minutes,
         arrival,
-        note:notes.join(" · ")
-      });
+        note: notes.join(" · ")
+      };
+
+      if (arrival) {
+        const origin = reference
+          ? firstStop(reference)
+          : start;
+
+        addEntry(
+          "arrival-" + origin,
+          "Érkezések innen: " + origin,
+          entry,
+          direction >= 0 ? direction : 90
+        );
+      } else {
+        addEntry(
+          "departure-" + mainDestination,
+          mainDestination + " felé",
+          entry,
+          direction >= 0 ? direction : 90
+        );
+      }
     });
   }
 
-  return [...groups.values()].map(g => {
-    g.entries.sort((a,b) => a.minutes-b.minutes);
-    return g;
-  });
+  return [...groups.values()]
+    .sort((a,b) =>
+      a.order - b.order ||
+      a.title.localeCompare(b.title, "hu")
+    )
+    .map(group => {
+      group.entries.sort(
+        (a,b) => a.minutes - b.minutes
+      );
+      return group;
+    });
 }
-
 
 
 function make(tag,cls,text) {
@@ -691,7 +831,7 @@ async function shareImage() {
     y += size*1.4;
   }
 
-  line("FÉNYVILLAMOS 3.0",58,"#ffda78",true);
+  line("FÉNYVILLAMOS 3.1",58,"#ffda78",true);
   line("AZso Edition · "+route.value,36,"#aebed2");
   y += 25;
 
