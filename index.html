@@ -3,14 +3,16 @@
 <html lang="hu">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport"
+ content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14243c">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style"
+ content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Fényvillamos">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Fényvillamos 3.1 – AZso Edition</title>
+<title>Fényvillamos 3.2 – AZso Edition</title>
 
 <style>
 :root {
@@ -37,7 +39,7 @@ body {
   max-width: 600px;
   margin: auto;
   padding: 22px 18px;
-  min-height: 100dvh;
+  min-height: 100vh;
   background: var(--bg);
 }
 
@@ -71,7 +73,7 @@ h1 {
 
 .today-route {
   color: var(--gold);
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 800;
   margin: 8px 0;
 }
@@ -122,6 +124,8 @@ button.secondary {
   margin-top: 12px;
 }
 
+[hidden] { display: none !important; }
+
 #result {
   margin-top: 26px;
   padding-top: 22px;
@@ -144,32 +148,41 @@ button.secondary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  align-items: stretch;
 }
 
 .direction {
   background: var(--panel);
   border-radius: 14px;
   padding: 14px;
-}
-
-.direction:only-child {
-  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .direction-title {
   color: var(--gold);
   font-size: 14px;
   font-weight: 700;
-  min-height: 42px;
+  min-height: 78px;
   margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #536781;
   overflow-wrap: anywhere;
+}
+
+.direction-label {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
 }
 
 .time {
   font-size: 30px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  margin: 8px 0;
+  margin: 10px 0;
+  padding: 5px;
 }
 
 .past { opacity: .42; }
@@ -178,14 +191,18 @@ button.secondary {
   background: var(--gold);
   color: #14243c;
   border-radius: 8px;
-  padding: 6px;
 }
 
 .note {
   font-size: 11px;
+  font-weight: 400;
   line-height: 1.4;
   color: var(--muted);
-  margin: 3px 0 12px;
+  margin-top: 5px;
+}
+
+.short-note {
+  color: var(--gold);
 }
 
 .next .note { color: #14243c; }
@@ -209,8 +226,11 @@ footer {
 
 footer a { color: var(--gold); }
 
-@media (max-width: 350px) {
-  .directions { grid-template-columns: 1fr; }
+@media (max-width: 360px) {
+  .app { padding: 16px 10px; }
+  .direction { padding: 10px; }
+  .time { font-size: 26px; }
+  .direction-title { font-size: 12px; }
 }
 </style>
 </head>
@@ -220,7 +240,7 @@ footer a { color: var(--gold); }
 
 <header>
   <div class="logo">🚋❄️</div>
-  <h1>FÉNYVILLAMOS 3.1</h1>
+  <h1>FÉNYVILLAMOS 3.2</h1>
   <div class="subtitle">AZso EDITION</div>
   <p class="small">BUDAPEST · 2026/2027</p>
 </header>
@@ -254,23 +274,27 @@ footer a { color: var(--gold); }
 <footer>
   ❄ Ünnepi fények Budapest utcáin ❄
   <br>
-  Forrás: BKK hivatalos menetrendi PDF-ek
+  Forrás: BKK hivatalos GTFS-adatbázis
   <br>
-  Hivatalos BKK GTFS megállóhelyi menetrend.
+  Hivatalos megállóhelyi menetrend.
   <br>
   Nem valós idejű utastájékoztatás.
   <br>
   <a href="https://bkk.hu/">bkk.hu</a>
-  · AZso Edition · v3.1
+  · AZso Edition · v3.2
 </footer>
 
 </main>
 
-<script src="gtfs-data.js"></script>
+<script src="gtfs-data.js?v=32"></script>
 
 <script>
-
 "use strict";
+
+const $ = id => document.getElementById(id);
+const route = $("route");
+const date = $("date");
+const stop = $("stop");
 
 const DATA = {};
 
@@ -287,59 +311,135 @@ function timeToMinutes(t) {
   return h * 60 + m;
 }
 
-for (const [r, days] of Object.entries(GTFS)) {
-  DATA[r] = [];
+function normalizeName(name) {
+  return String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g,"");
+}
 
-  for (const [day, trips] of Object.entries(days)) {
-    for (const [head, rows] of trips) {
-      if (!rows || !rows.length) continue;
+function sameName(a,b) {
+  return normalizeName(a) === normalizeName(b);
+}
 
-      DATA[r].push({
-        dates: [normalizeDate(day)],
-        destination: head || rows[rows.length-1][0],
-        stops: rows.map(([name,time,pickup]) => [
-          name,
-          timeToMinutes(time),
-          pickup
-        ])
-      });
+function make(tag,cls,text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function initializeData() {
+  if (typeof GTFS === "undefined") {
+    throw new Error("A GTFS-adatbázis nem tölthető be.");
+  }
+
+  for (const [r,days] of Object.entries(GTFS)) {
+    DATA[r] = [];
+
+    for (const [day,trips] of Object.entries(days)) {
+      for (const trip of trips) {
+        const [head,rows,direction] = trip;
+
+        if (!Array.isArray(rows) || !rows.length) {
+          continue;
+        }
+
+        if (direction === undefined ||
+            direction === null ||
+            ![0,1].includes(Number(direction))) {
+          throw new Error(
+            "Hiányzó menetirány: " + r
+          );
+        }
+
+        const stops = rows.map(row => ({
+          name: row[0],
+          minutes: timeToMinutes(row[1]),
+          pickup: row[2] !== false,
+          headsign: row[3] || ""
+        }));
+
+        if (stops.some(s =>
+          !s.name || !Number.isFinite(s.minutes)
+        )) {
+          throw new Error("Hibás megállóadat: " + r);
+        }
+
+        for (let i=1;i<stops.length;i++) {
+          if (stops[i].minutes < stops[i-1].minutes) {
+            throw new Error(
+              "Hibás megállósorrend: " + r
+            );
+          }
+        }
+
+        DATA[r].push({
+          date: normalizeDate(day),
+          direction: Number(direction),
+          headsign: head || "",
+          stops: stops,
+          origin: stops[0].name,
+          destination: stops[stops.length-1].name
+        });
+      }
     }
+
+    if (!DATA[r].length) delete DATA[r];
   }
 }
 
-const $ = id => document.getElementById(id);
+function referenceTest() {
+  const expected = [
+    "0|16:57",
+    "0|18:36",
+    "0|20:43",
+    "0|22:24",
+    "1|15:58",
+    "1|17:42",
+    "1|19:16",
+    "1|21:22"
+  ].sort();
 
-const route = $("route");
-const date = $("date");
-const stop = $("stop");
+  const actual = (DATA["19"] || [])
+    .filter(t => t.date === "2026-12-10")
+    .flatMap(t => t.stops
+      .filter(s => s.name === "Rudas Gyógyfürdő")
+      .map(s => t.direction + "|" + clock(s.minutes))
+    ).sort();
 
-const routes = Object.keys(DATA).sort(
-  (a,b) => a.localeCompare(b, "hu", {numeric:true})
-);
+  if (JSON.stringify(expected) !==
+      JSON.stringify(actual)) {
+    throw new Error(
+      "A Rudas Gyógyfürdő referenciatesztje sikertelen."
+    );
+  }
+}
 
 function budapestNow() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Budapest",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
+  const parts = new Intl.DateTimeFormat("en-GB",{
+    timeZone:"Europe/Budapest",
+    year:"numeric",
+    month:"2-digit",
+    day:"2-digit",
+    hour:"2-digit",
+    minute:"2-digit",
+    hourCycle:"h23"
   }).formatToParts(new Date());
 
   const p = Object.fromEntries(
-    parts.map(x => [x.type, x.value])
+    parts.map(x => [x.type,x.value])
   );
 
   return {
-    date: `${p.year}-${p.month}-${p.day}`,
-    minutes: Number(p.hour)*60 + Number(p.minute)
+    date:`${p.year}-${p.month}-${p.day}`,
+    minutes:Number(p.hour)*60+Number(p.minute)
   };
 }
 
 function dateLabel(d) {
-  return new Intl.DateTimeFormat("hu-HU", {
+  return new Intl.DateTimeFormat("hu-HU",{
     year:"numeric",
     month:"long",
     day:"numeric",
@@ -349,27 +449,22 @@ function dateLabel(d) {
 }
 
 function clock(n) {
-  return String(Math.floor(n/60)%24).padStart(2,"0")
-    + ":" + String(n%60).padStart(2,"0");
+  return String(Math.floor(n/60)%24)
+    .padStart(2,"0") + ":" +
+    String(n%60).padStart(2,"0");
 }
 
 function datesFor(r) {
   return [...new Set(
-    DATA[r].flatMap(x => x.dates)
+    DATA[r].map(t => t.date)
   )].sort();
 }
 
-function option(select, value, text) {
+function option(select,value,text) {
   const o = document.createElement("option");
   o.value = value;
   o.textContent = text;
   select.appendChild(o);
-}
-
-function activeDirections() {
-  return DATA[route.value].filter(
-    x => x.dates.includes(date.value)
-  );
 }
 
 function readSaved(key) {
@@ -382,9 +477,47 @@ function save(key,value) {
   catch(e) {}
 }
 
+function activeTrips() {
+  return DATA[route.value].filter(
+    t => t.date === date.value
+  );
+}
+
+/*
+  A menetirányokat nem a célállomás szövegéből
+  találjuk ki. A GTFS direction_id mezőjét használjuk.
+  A fő végállomásokat a teljes menetekből vesszük.
+*/
+
+function mainReference(r,direction) {
+  const candidates = DATA[r]
+    .filter(t => t.direction === direction)
+    .slice();
+
+  candidates.sort((a,b) =>
+    b.stops.length - a.stops.length ||
+    (b.stops[b.stops.length-1].minutes -
+     b.stops[0].minutes) -
+    (a.stops[a.stops.length-1].minutes -
+     a.stops[0].minutes) ||
+    a.destination.localeCompare(b.destination,"hu")
+  );
+
+  return candidates[0] || null;
+}
+
+function mainTerminals(r) {
+  const a = mainReference(r,0);
+  const b = mainReference(r,1);
+
+  return [
+    a ? a.destination : "",
+    b ? b.destination : ""
+  ].filter(Boolean);
+}
+
 function updateToday() {
   const today = budapestNow().date;
-
   const running = routes.filter(
     r => datesFor(r).includes(today)
   );
@@ -396,25 +529,19 @@ function updateToday() {
     $("todayRoute").textContent =
       running.join(" / ") + " ❄";
 
-    const d = DATA[running[0]].find(
-      x => x.dates.includes(today)
-    );
-
     $("todayInfo").textContent =
-      d.stops[0][0] + " ↔ " +
-      d.stops[d.stops.length-1][0];
-
-    $("todayButton").textContent =
-      "Mai járat kiválasztása";
+      mainTerminals(running[0]).join(" ↔ ");
 
     $("todayButton").hidden = false;
+    $("todayButton").textContent =
+      "Mai járat kiválasztása";
 
     $("todayButton").onclick = () => {
       route.value = running[0];
       updateDates(today);
     };
 
-    return {route:running[0], date:today};
+    return {route:running[0],date:today};
   }
 
   const future = routes.flatMap(r =>
@@ -423,17 +550,16 @@ function updateToday() {
   ).sort((a,b) => a.date.localeCompare(b.date));
 
   $("todayRoute").textContent =
-    "Ma nincs járat";
+    "Ma nincs járat az adatbázisban";
 
   if (future.length) {
     const next = future[0];
 
     $("todayInfo").textContent =
-      "Következő elérhető menetrend: " +
-      next.route + " · " + dateLabel(next.date);
+      "Következő: " + next.route +
+      " · " + dateLabel(next.date);
 
     $("todayButton").hidden = false;
-
     $("todayButton").textContent =
       "Következő járat kiválasztása";
 
@@ -460,8 +586,7 @@ function updateDates(preferred) {
   date.innerHTML = "";
 
   ds.forEach(d => option(
-    date, d,
-    dateLabel(d) + (d === today ? " – MA" : "")
+    date,d,dateLabel(d)+(d===today?" – MA":"")
   ));
 
   date.value = ds.includes(preferred)
@@ -474,17 +599,27 @@ function updateDates(preferred) {
 function updateStops() {
   const previous = stop.value;
 
-  const names = [...new Set(
-    activeDirections().flatMap(
-      d => d.stops.map(s => s[0])
+  const ref0 = mainReference(route.value,0);
+  const ref1 = mainReference(route.value,1);
+
+  const names = [...new Set([
+    ...(ref0 ? ref0.stops.map(s=>s.name) : []),
+    ...(ref1 ? ref1.stops.map(s=>s.name) : []),
+    ...activeTrips().flatMap(
+      t => t.stops.map(s=>s.name)
     )
-  )];
+  ])].filter(name =>
+    activeTrips().some(t =>
+      t.stops.some(s=>s.name===name)
+    )
+  );
 
   stop.innerHTML = "";
+
   names.forEach(n => option(stop,n,n));
 
   const remembered = readSaved(
-    "fenyvillamos-stop-" + route.value
+    "fenyvillamos-stop-"+route.value
   );
 
   stop.value = names.includes(remembered)
@@ -496,205 +631,95 @@ function updateStops() {
   render();
 }
 
-
-
-const MAIN_TERMINALS = {
-  "2": ["Közvágóhíd", "Jászai Mari tér"],
-  "12": ["Rákospalota", "Angyalföld"],
-  "14": ["Káposztásmegyer", "Lehel tér"],
-  "18": ["Szent János Kórház", "Savoya Park"],
-  "19": ["Kelenföld", "Bécsi út"],
-  "42": ["Tulipán utca", "Határ út"],
-  "47": ["Városház tér", "Deák Ferenc tér"],
-  "49": ["Kelenföld", "Deák Ferenc tér"],
-  "50": ["Béke tér", "Határ út"],
-  "56A": ["Móricz Zsigmond körtér", "Hűvösvölgy"],
-  "62A-69": ["Erdőkerülő utca", "Kőbánya alsó"]
-};
-
-function normalizeName(name) {
-  return String(name || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-}
-
-function matchesTerminal(name, terminal) {
-  return normalizeName(name)
-    .includes(normalizeName(terminal));
-}
-
-function lastStop(trip) {
-  return trip.stops[trip.stops.length - 1][0];
-}
-
-function firstStop(trip) {
-  return trip.stops[0][0];
-}
-
-function directionScore(trip, reference) {
-  const edges = new Set();
-
-  for (let i = 0; i < reference.stops.length - 1; i++) {
-    edges.add(
-      normalizeName(reference.stops[i][0]) +
-      "|" +
-      normalizeName(reference.stops[i + 1][0])
-    );
-  }
-
-  let score = 0;
-
-  for (let i = 0; i < trip.stops.length - 1; i++) {
-    const edge =
-      normalizeName(trip.stops[i][0]) +
-      "|" +
-      normalizeName(trip.stops[i + 1][0]);
-
-    if (edges.has(edge)) score++;
-  }
-
-  return score;
-}
+/*
+  Minden menetirányhoz egyetlen oszlop tartozik.
+  A rövidített menetek nem kapnak külön oszlopot.
+*/
 
 function getSchedule() {
-  const trips = activeDirections();
-  const allTrips = DATA[route.value];
-  const terminals = MAIN_TERMINALS[route.value] || [];
+  const groups = [];
 
-  const references = terminals.map(terminal => {
-    return allTrips
-      .filter(t =>
-        matchesTerminal(lastStop(t), terminal)
-      )
-      .sort((a,b) =>
-        b.stops.length - a.stops.length
-      )[0];
-  });
+  for (const direction of [0,1]) {
+    const reference = mainReference(
+      route.value,direction
+    );
 
-  const groups = new Map();
+    if (!reference) continue;
 
-  function addEntry(key, title, entry, order) {
-    if (!groups.has(key)) {
-      groups.set(key, {
-        title,
-        order,
-        entries: []
+    const destination = reference.destination;
+    const origin = reference.origin;
+    const entries = [];
+
+    const trips = activeTrips().filter(
+      t => t.direction === direction
+    );
+
+    for (const trip of trips) {
+      trip.stops.forEach((s,index) => {
+        if (s.name !== stop.value) return;
+
+        const arrival =
+          index === trip.stops.length-1;
+
+        if (!arrival && !s.pickup) return;
+
+        const notes = [];
+
+        const shortTrip = !sameName(
+          trip.destination,destination
+        );
+
+        if (arrival) {
+          notes.push(
+            "Érkezés · innen: " + trip.origin
+          );
+        } else if (shortTrip) {
+          notes.push(
+            "Csak eddig: " + trip.destination
+          );
+        }
+
+        const repeated = trip.stops.filter(
+          x => x.name === s.name
+        ).length > 1;
+
+        if (repeated && !arrival) {
+          notes.push(
+            "Következő: " +
+            trip.stops[index+1].name
+          );
+        }
+
+        entries.push({
+          minutes:s.minutes,
+          arrival,
+          shortTrip,
+          note:notes.join(" · ")
+        });
       });
     }
 
-    groups.get(key).entries.push(entry);
-  }
-
-  for (const trip of trips) {
-    const end = lastStop(trip);
-    const start = firstStop(trip);
-
-    let direction = terminals.findIndex(
-      terminal => matchesTerminal(end, terminal)
+    entries.sort((a,b) =>
+      a.minutes-b.minutes
     );
 
-    if (direction === -1) {
-      const scores = references.map(ref =>
-        ref ? directionScore(trip, ref) : 0
-      );
+    const arrivalsOnly =
+      entries.length > 0 &&
+      entries.every(e=>e.arrival);
 
-      const best = Math.max(0, ...scores);
+    const title = arrivalsOnly
+      ? "Érkezések " + origin + " felől"
+      : destination + " felé";
 
-      if (
-        best > 0 &&
-        scores.filter(s => s === best).length === 1
-      ) {
-        direction = scores.indexOf(best);
-      }
-    }
-
-    const reference = references[direction];
-
-    const mainDestination = reference
-      ? lastStop(reference)
-      : end;
-
-    const shortTrip =
-      normalizeName(end) !==
-      normalizeName(mainDestination);
-
-    trip.stops.forEach(([name, minutes, pickup], index) => {
-      if (name !== stop.value) return;
-
-      const arrival =
-        index === trip.stops.length - 1;
-
-      if (!pickup && !arrival) return;
-
-      const notes = [];
-
-      if (shortTrip && !arrival) {
-        notes.push("Csak eddig: " + end);
-      }
-
-      if (arrival) {
-        notes.push("Itt befejezi útját");
-      }
-
-      const repeated = trip.stops.filter(
-        s => s[0] === name
-      ).length > 1;
-
-      if (repeated && !arrival) {
-        notes.push(
-          "Következő: " + trip.stops[index + 1][0]
-        );
-      }
-
-      const entry = {
-        minutes,
-        arrival,
-        note: notes.join(" · ")
-      };
-
-      if (arrival) {
-        const origin = reference
-          ? firstStop(reference)
-          : start;
-
-        addEntry(
-          "arrival-" + origin,
-          "Érkezések innen: " + origin,
-          entry,
-          direction >= 0 ? direction : 90
-        );
-      } else {
-        addEntry(
-          "departure-" + mainDestination,
-          mainDestination + " felé",
-          entry,
-          direction >= 0 ? direction : 90
-        );
-      }
+    groups.push({
+      direction,
+      title,
+      entries,
+      arrivalsOnly
     });
   }
 
-  return [...groups.values()]
-    .sort((a,b) =>
-      a.order - b.order ||
-      a.title.localeCompare(b.title, "hu")
-    )
-    .map(group => {
-      group.entries.sort(
-        (a,b) => a.minutes - b.minutes
-      );
-      return group;
-    });
-}
-
-
-function make(tag,cls,text) {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (text !== undefined) el.textContent = text;
-  return el;
+  return groups;
 }
 
 function render() {
@@ -707,8 +732,8 @@ function render() {
   const next = isToday
     ? Math.min(...groups.flatMap(g =>
         g.entries.filter(e =>
-          !e.arrival && e.minutes >= now.minutes
-        ).map(e => e.minutes)
+          !e.arrival && e.minutes>=now.minutes
+        ).map(e=>e.minutes)
       ))
     : Infinity;
 
@@ -732,24 +757,43 @@ function render() {
   groups.forEach(g => {
     const panel = make("div","direction");
 
-    panel.appendChild(make(
-      "div","direction-title","➜ "+g.title
+    const heading = make("div","direction-title");
+
+    heading.appendChild(make(
+      "span","direction-label",
+      g.arrivalsOnly ? "ÉRKEZÉSEK" : "MENETIRÁNY"
     ));
+
+    heading.appendChild(make(
+      "span","",g.title
+    ));
+
+    panel.appendChild(heading);
+
+    if (!g.entries.length) {
+      panel.appendChild(make(
+        "p","note","Nincs meghirdetett időpont."
+      ));
+    }
 
     g.entries.forEach(e => {
       let cls = "time";
 
-      if (isToday && e.minutes < now.minutes) {
+      if (isToday && e.minutes<now.minutes) {
         cls += " past";
       }
 
-      if (!e.arrival && e.minutes === next) {
+      if (!e.arrival && e.minutes===next) {
         cls += " next";
       }
 
-      const row = make("div",cls,clock(e.minutes));
+      const row = make(
+        "div",cls,
+        clock(e.minutes) +
+        (e.shortTrip && !e.arrival ? "*" : "")
+      );
 
-      if (e.minutes === next && !e.arrival) {
+      if (!e.arrival && e.minutes===next) {
         row.appendChild(make(
           "div","note",
           "Következő · "+
@@ -758,7 +802,12 @@ function render() {
       }
 
       if (e.note) {
-        row.appendChild(make("div","note",e.note));
+        row.appendChild(make(
+          "div",
+          e.shortTrip && !e.arrival
+            ? "note short-note" : "note",
+          e.note
+        ));
       }
 
       panel.appendChild(row);
@@ -769,9 +818,12 @@ function render() {
 
   result.appendChild(grid);
 
-  if (!groups.length) {
+  if (groups.some(g=>g.entries.some(
+    e=>e.shortTrip && !e.arrival
+  ))) {
     result.appendChild(make(
-      "p","notice","Nincs menetrendi adat."
+      "p","notice",
+      "* Rövidített útvonalon közlekedik."
     ));
   }
 
@@ -782,159 +834,315 @@ function render() {
     ));
   }
 
-  save("fenyvillamos-stop-"+route.value,stop.value);
+  save(
+    "fenyvillamos-stop-"+route.value,
+    stop.value
+  );
 }
 
-async function shareImage() {
+let imageUrl = null;
+let imageFile = null;
+
+function clearImage() {
+  if (imageUrl) URL.revokeObjectURL(imageUrl);
+  imageUrl = null;
+  imageFile = null;
+  $("status").innerHTML = "";
+}
+
+function shareImage() {
+  clearImage();
+
   const groups = getSchedule();
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
 
   const width = 1080;
-  const pad = 55;
-  const count = groups.reduce(
-    (n,g) => n + g.entries.length, 0
-  );
+  const pad = 45;
+  const gap = 24;
+  const columnWidth = (width-pad*2-gap)/2;
 
-  canvas.width = width;
-  canvas.height =
-    440 + groups.length*150 + count*155;
-
-  ctx.fillStyle = "#14243c";
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-
-  let y = 90;
-
-  function line(text,size,color,bold=false) {
-    ctx.fillStyle = color;
+  function wrap(text,maxWidth,size,bold) {
     ctx.font =
       (bold?"bold ":"")+size+"px sans-serif";
 
-    const words = text.split(" ");
-    let current = "";
+    const lines = [];
+    let line = "";
 
-    words.forEach(word => {
-      const test = current
-        ? current+" "+word : word;
+    for (const word of text.split(" ")) {
+      const test = line ? line+" "+word : word;
 
-      if (ctx.measureText(test).width > width-pad*2
-          && current) {
-        ctx.fillText(current,pad,y);
-        y += size*1.35;
-        current = word;
+      if (ctx.measureText(test).width>maxWidth &&
+          line) {
+        lines.push(line);
+        line = word;
       } else {
-        current = test;
+        line = test;
       }
-    });
+    }
 
-    ctx.fillText(current,pad,y);
-    y += size*1.4;
+    if (line) lines.push(line);
+    return lines;
   }
 
-  line("FÉNYVILLAMOS 3.1",58,"#ffda78",true);
-  line("AZso Edition · "+route.value,36,"#aebed2");
-  y += 25;
+  function drawLines(lines,x,y,size,color,bold) {
+    ctx.font =
+      (bold?"bold ":"")+size+"px sans-serif";
+    ctx.fillStyle = color;
 
-  line(stop.value,48,"#ffffff",true);
-  line(dateLabel(date.value),32,"#aebed2");
+    lines.forEach(line => {
+      ctx.fillText(line,x,y);
+      y += size*1.35;
+    });
 
-  groups.forEach(g => {
-    y += 35;
-    line(g.title,38,"#ffda78",true);
+    return y;
+  }
 
-    g.entries.forEach(e => {
-      line(clock(e.minutes),55,"#ffffff",true);
-      if (e.note) line(e.note,25,"#aebed2");
+  const stopLines = wrap(
+    stop.value,width-pad*2,48,true
+  );
+
+  const headerHeight = 210+stopLines.length*65;
+
+  const columns = groups.map(g => {
+    const heading = wrap(
+      g.title,columnWidth-44,32,true
+    );
+
+    const entries = g.entries.map(e => ({
+      time:clock(e.minutes)+
+        (e.shortTrip&&!e.arrival?"*":""),
+      note:wrap(
+        e.note || "",columnWidth-44,24,false
+      )
+    }));
+
+    return {heading,entries};
+  });
+
+  const headingHeight = Math.max(
+    100,
+    ...columns.map(c=>c.heading.length*44+30)
+  );
+
+  const panelHeight = headingHeight + 45 +
+    Math.max(
+      80,
+      ...columns.map(c=>c.entries.reduce(
+        (sum,e)=>sum+85+e.note.length*33,0
+      ))
+    );
+
+  canvas.width = width;
+  canvas.height = headerHeight+panelHeight+150;
+
+  ctx.fillStyle = "#14243c";
+  ctx.fillRect(0,0,width,canvas.height);
+
+  drawLines(
+    ["FÉNYVILLAMOS 3.2"],pad,70,54,
+    "#ffda78",true
+  );
+
+  drawLines(
+    ["AZso Edition · "+route.value+" ❄"],
+    pad,125,32,"#aebed2",false
+  );
+
+  let y = drawLines(
+    stopLines,pad,190,48,"#ffffff",true
+  );
+
+  drawLines(
+    [dateLabel(date.value)],
+    pad,y+10,30,"#aebed2",false
+  );
+
+  columns.forEach((column,i) => {
+    const x = pad+i*(columnWidth+gap);
+
+    ctx.fillStyle = "#243953";
+
+    ctx.fillRect(
+      x,headerHeight,columnWidth,panelHeight
+    );
+
+    drawLines(
+      column.heading,x+22,headerHeight+45,
+      32,"#ffda78",true
+    );
+
+    let cy = headerHeight+headingHeight+35;
+
+    column.entries.forEach(e => {
+      cy = drawLines(
+        [e.time],x+22,cy,52,"#ffffff",true
+      );
+
+      cy = drawLines(
+        e.note,x+22,cy,24,"#ffda78",false
+      );
+
+      cy += 15;
     });
   });
 
-  y += 35;
-  line("Forrás: BKK · Tervezett menetrend",26,"#aebed2");
+  drawLines(
+    ["Forrás: BKK GTFS · Tervezett menetrend"],
+    pad,canvas.height-55,26,"#aebed2",false
+  );
 
-  const output = document.createElement("canvas");
-  output.width = width;
-  output.height = Math.min(canvas.height,y+30);
-
-  output.getContext("2d").drawImage(canvas,0,0);
-
-  output.toBlob(async blob => {
+  canvas.toBlob(blob => {
     if (!blob) {
       $("status").textContent =
-        "Nem sikerült elkészíteni a képet.";
+        "A kép előállítása sikertelen.";
       return;
     }
 
-    const file = new File(
-      [blob],"fenyvillamos.png",{type:"image/png"}
+    imageUrl = URL.createObjectURL(blob);
+
+    imageFile = new File(
+      [blob],"fenyvillamos.png",
+      {type:"image/png"}
     );
 
-    try {
-      if (navigator.canShare &&
-          navigator.canShare({files:[file]})) {
-        await navigator.share({
-          files:[file],
-          title:"Fényvillamos menetrend"
-        });
-        return;
-      }
-    } catch(e) {
-      if (e.name === "AbortError") return;
-    }
+    const status = $("status");
 
-    const url = URL.createObjectURL(blob);
+    status.textContent =
+      "Az elkészült menetrendi kép:";
+
     const img = document.createElement("img");
-
-    img.src = url;
+    img.src = imageUrl;
     img.style.width = "100%";
+    img.style.marginTop = "12px";
     img.style.borderRadius = "12px";
+    status.appendChild(img);
 
-    $("status").textContent =
-      "iPhone-on tartsd nyomva a képet a mentéshez.";
+    const share = make(
+      "button","secondary","Kép megosztása"
+    );
 
-    $("status").appendChild(img);
+    share.onclick = async () => {
+      try {
+        if (navigator.canShare &&
+            navigator.canShare({files:[imageFile]})) {
+          await navigator.share({
+            files:[imageFile],
+            title:"Fényvillamos menetrend"
+          });
+        } else {
+          alert(
+            "Tartsd nyomva a képet a mentéshez."
+          );
+        }
+      } catch(e) {
+        if (e.name!=="AbortError") {
+          alert(
+            "Tartsd nyomva a képet a mentéshez."
+          );
+        }
+      }
+    };
 
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "fenyvillamos.png";
-    a.textContent = "PNG letöltése";
-    a.style.color = "#ffda78";
+    status.appendChild(share);
 
-    $("status").appendChild(a);
+    const download = make(
+      "a","","PNG letöltése"
+    );
+
+    download.href = imageUrl;
+    download.download = "fenyvillamos.png";
+    download.style.color = "#ffda78";
+    download.style.display = "block";
+    download.style.marginTop = "12px";
+
+    status.appendChild(download);
 
   },"image/png");
 }
 
-const today = budapestNow().date;
+let routes = [];
 
-routes.forEach(r => option(
-  route,r,
-  r+" ❄ Fényvillamos"+
-  (datesFor(r).includes(today)?" – MA":"")
-));
+function startApp() {
+  initializeData();
+  referenceTest();
 
-const initial = updateToday();
+  routes = Object.keys(DATA).sort(
+    (a,b)=>a.localeCompare(
+      b,"hu",{numeric:true}
+    )
+  );
 
-route.value = initial ? initial.route : routes[0];
+  if (!routes.length) {
+    throw new Error("Üres menetrendi adatbázis.");
+  }
 
-updateDates(initial ? initial.date : today);
+  const today = budapestNow().date;
 
-route.addEventListener("change",() => {
-  updateDates(budapestNow().date);
-});
+  routes.forEach(r=>option(
+    route,r,r+" ❄ Fényvillamos"+
+    (datesFor(r).includes(today)?" – MA":"")
+  ));
 
-date.addEventListener("change",updateStops);
-stop.addEventListener("change",render);
+  const initial = updateToday();
 
-$("shareButton").addEventListener("click",shareImage);
+  route.value = initial
+    ? initial.route : routes[0];
 
-setInterval(() => {
-  updateToday();
-  render();
-},30000);
+  updateDates(
+    initial ? initial.date : today
+  );
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js")
-    .catch(console.error);
+  route.addEventListener("change",()=>{
+    clearImage();
+    updateDates(budapestNow().date);
+  });
+
+  date.addEventListener("change",()=>{
+    clearImage();
+    updateStops();
+  });
+
+  stop.addEventListener("change",()=>{
+    clearImage();
+    render();
+  });
+
+  $("shareButton").addEventListener(
+    "click",shareImage
+  );
+
+  setInterval(()=>{
+    updateToday();
+    render();
+  },30000);
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(console.error);
+  }
+
+  console.info("GTFS REFERENCE TEST PASSED");
+}
+
+try {
+  startApp();
+} catch(error) {
+  console.error(error);
+
+  $("status").textContent =
+    "Menetrendi adatellenőrzési hiba: "+
+    error.message;
+
+  $("todayRoute").textContent =
+    "Az adatbázis ellenőrzése sikertelen";
+
+  $("todayButton").hidden = true;
+  $("shareButton").hidden = true;
+
+  route.disabled = true;
+  date.disabled = true;
+  stop.disabled = true;
 }
 </script>
 
