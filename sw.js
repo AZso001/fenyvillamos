@@ -1,10 +1,10 @@
 
-const CACHE_NAME = "fenyvillamos-v2.0";
+const CACHE_NAME = "fenyvillamos-v3.0";
 
 const FILES = [
   "./",
   "./index.html",
-  "./data.js",
+  "./gtfs-data.js",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png"
@@ -13,7 +13,11 @@ const FILES = [
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(FILES))
+      .then(cache => cache.addAll(
+        FILES.map(url =>
+          new Request(url, {cache: "reload"})
+        )
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -40,16 +44,13 @@ self.addEventListener("fetch", event => {
       !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
-      .then(response => {
+    fetch(event.request, {cache: "no-cache"})
+      .then(async response => {
         if (response.ok) {
-          const copy = response.clone();
-
-          event.waitUntil(
-            caches.open(CACHE_NAME)
-              .then(cache =>
-                cache.put(event.request, copy)
-              )
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(
+            event.request,
+            response.clone()
           );
         }
 
@@ -70,12 +71,15 @@ self.addEventListener("fetch", event => {
           if (page) return page;
         }
 
-        return new Response("Offline – nincs elérhető adat.", {
-          status: 503,
-          headers: {
-            "Content-Type": "text/plain; charset=utf-8"
+        return new Response(
+          "Offline - nincs elerheto adat.",
+          {
+            status: 503,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8"
+            }
           }
-        });
+        );
       })
   );
 });
