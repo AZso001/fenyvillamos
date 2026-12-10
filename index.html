@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Fényvillamos">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Fényvillamos 2.0 – AZso Edition</title>
+<title>Fényvillamos 3.0 – AZso Edition</title>
 
 <style>
 :root {
@@ -220,7 +220,7 @@ footer a { color: var(--gold); }
 
 <header>
   <div class="logo">🚋❄️</div>
-  <h1>FÉNYVILLAMOS 2.0</h1>
+  <h1>FÉNYVILLAMOS 3.0</h1>
   <div class="subtitle">AZso EDITION</div>
   <p class="small">BUDAPEST · 2026/2027</p>
 </header>
@@ -256,20 +256,56 @@ footer a { color: var(--gold); }
   <br>
   Forrás: BKK hivatalos menetrendi PDF-ek
   <br>
-  Menetrend szerinti, számított időpontok.
+  Hivatalos BKK GTFS megállóhelyi menetrend.
   <br>
   Nem valós idejű utastájékoztatás.
   <br>
   <a href="https://bkk.hu/">bkk.hu</a>
-  · AZso Edition · v2.0
+  · AZso Edition · v3.0
 </footer>
 
 </main>
 
-<script src="data.js"></script>
+<script src="gtfs-data.js"></script>
 
 <script>
+
 "use strict";
+
+const DATA = {};
+
+function normalizeDate(d) {
+  return d.length === 8
+    ? d.slice(0,4) + "-" +
+      d.slice(4,6) + "-" +
+      d.slice(6,8)
+    : d;
+}
+
+function timeToMinutes(t) {
+  const [h,m] = t.split(":").map(Number);
+  return h * 60 + m;
+}
+
+for (const [r, days] of Object.entries(GTFS)) {
+  DATA[r] = [];
+
+  for (const [day, trips] of Object.entries(days)) {
+    for (const [head, rows] of trips) {
+      if (!rows || !rows.length) continue;
+
+      DATA[r].push({
+        dates: [normalizeDate(day)],
+        destination: head || rows[rows.length-1][0],
+        stops: rows.map(([name,time,pickup]) => [
+          name,
+          timeToMinutes(time),
+          pickup
+        ])
+      });
+    }
+  }
+}
 
 const $ = id => document.getElementById(id);
 
@@ -460,62 +496,59 @@ function updateStops() {
   render();
 }
 
+
 function getSchedule() {
-  return activeDirections().map(d => {
-    const destination =
-      d.stops[d.stops.length-1][0];
+  const groups = new Map();
 
-    const entries = [];
-
-    d.stops.forEach(([name,offset],index) => {
+  for (const trip of activeDirections()) {
+    trip.stops.forEach(([name,minutes,pickup],index) => {
       if (name !== stop.value) return;
 
-      d.trips.forEach(([start,limit]) => {
-        if (limit !== null && offset > limit) return;
+      const arrival = index === trip.stops.length-1;
 
-        const shortEnd = limit === null ? null :
-          d.stops.find(s => s[1] === limit);
+      if (!pickup && !arrival) return;
 
-        const arrival =
-          index === d.stops.length-1 ||
-          (limit !== null && offset === limit);
+      const destination = trip.destination;
+      const title = arrival
+        ? "Érkezés"
+        : destination + " felé";
 
-        const notes = [];
-
-        if (shortEnd) {
-          notes.push("Csak eddig: " + shortEnd[0]);
-        }
-
-        if (arrival) notes.push("Érkezés");
-
-        if (d.stops.filter(s => s[0]===name).length > 1) {
-          const following = d.stops[index+1];
-          if (following) {
-            notes.push("Következő: " + following[0]);
-          }
-        }
-
-        entries.push({
-          minutes:start+offset,
-          note:notes.join(" · "),
-          arrival
+      if (!groups.has(title)) {
+        groups.set(title,{
+          title,
+          entries:[]
         });
+      }
+
+      const notes = [];
+
+      if (arrival) {
+        notes.push("Végállomási érkezés");
+      }
+
+      if (trip.stops.filter(s => s[0] === name).length > 1) {
+        const following = trip.stops[index+1];
+
+        if (following) {
+          notes.push("Következő: " + following[0]);
+        }
+      }
+
+      groups.get(title).entries.push({
+        minutes,
+        arrival,
+        note:notes.join(" · ")
       });
     });
+  }
 
-    entries.sort((a,b) => a.minutes-b.minutes);
-
-    const circular =
-      d.stops[0][0] === destination;
-
-    return {
-      title:circular
-        ? "Körjárat · " + destination
-        : destination + " felé",
-      entries
-    };
-  }).filter(g => g.entries.length);
+  return [...groups.values()].map(g => {
+    g.entries.sort((a,b) => a.minutes-b.minutes);
+    return g;
+  });
 }
+
+
 
 function make(tag,cls,text) {
   const el = document.createElement(tag);
@@ -658,7 +691,7 @@ async function shareImage() {
     y += size*1.4;
   }
 
-  line("FÉNYVILLAMOS 2.0",58,"#ffda78",true);
+  line("FÉNYVILLAMOS 3.0",58,"#ffda78",true);
   line("AZso Edition · "+route.value,36,"#aebed2");
   y += 25;
 
