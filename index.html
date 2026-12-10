@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Fényvillamos">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Fényvillamos 3.2 – AZso Edition</title>
+<title>Fényvillamos 3.3 – AZso Edition</title>
 
 <style>
 :root {
@@ -240,7 +240,7 @@ footer a { color: var(--gold); }
 
 <header>
   <div class="logo">🚋❄️</div>
-  <h1>FÉNYVILLAMOS 3.2</h1>
+  <h1>FÉNYVILLAMOS 3.3</h1>
   <div class="subtitle">AZso EDITION</div>
   <p class="small">BUDAPEST · 2026/2027</p>
 </header>
@@ -281,7 +281,7 @@ footer a { color: var(--gold); }
   Nem valós idejű utastájékoztatás.
   <br>
   <a href="https://bkk.hu/">bkk.hu</a>
-  · AZso Edition · v3.2
+  · AZso Edition · v3.3
 </footer>
 
 </main>
@@ -389,6 +389,98 @@ function initializeData() {
     if (!DATA[r].length) delete DATA[r];
   }
 }
+
+function fixCombinedRoute() {
+  const r = "62A-69";
+  if (!DATA[r]) return;
+
+  const original = DATA[r];
+  const combined = [];
+  const used = new Set();
+
+  const dates = [...new Set(
+    original.map(t => t.date)
+  )];
+
+  const isMexikoi = name =>
+    normalizeName(name).startsWith("mexikoiut");
+
+  for (const day of dates) {
+    for (const direction of [0,1]) {
+
+      const trips = original.filter(t =>
+        t.date === day &&
+        t.direction === direction
+      ).sort((a,b) =>
+        a.stops[0].minutes -
+        b.stops[0].minutes
+      );
+
+      for (const first of trips) {
+        if (used.has(first)) continue;
+
+        if (!isMexikoi(first.destination)) {
+          continue;
+        }
+
+        const arrival =
+          first.stops[first.stops.length-1].minutes;
+
+        const candidates = trips.filter(second =>
+          second !== first &&
+          !used.has(second) &&
+          isMexikoi(second.origin) &&
+          second.stops[0].minutes >= arrival &&
+          second.stops[0].minutes-arrival <= 10
+        );
+
+        if (candidates.length !== 1) continue;
+
+        const second = candidates[0];
+
+        combined.push({
+          date: day,
+          direction: direction,
+          headsign: second.headsign,
+          origin: first.origin,
+          destination: second.destination,
+          stops: [
+            ...first.stops.slice(0,-1),
+            ...second.stops
+          ]
+        });
+
+        used.add(first);
+        used.add(second);
+      }
+    }
+  }
+
+  const remaining = original.filter(
+    t => !used.has(t)
+  );
+
+  // Only apply the correction if all 24
+  // original sections form 12 complete trips.
+
+  if (
+    dates.length !== 2 ||
+    combined.length !== 12 ||
+    remaining.length !== 0
+  ) {
+    console.error(
+      "62A-69 route validation failed."
+    );
+    return;
+  }
+
+  DATA[r] = combined;
+
+  console.info(
+    "62A-69: 12 complete trips validated."
+  );
+}
+
 
 function referenceTest() {
   const expected = [
@@ -940,7 +1032,7 @@ function shareImage() {
   ctx.fillRect(0,0,width,canvas.height);
 
   drawLines(
-    ["FÉNYVILLAMOS 3.2"],pad,70,54,
+    ["FÉNYVILLAMOS 3.3"],pad,70,54,
     "#ffda78",true
   );
 
@@ -1065,8 +1157,9 @@ let routes = [];
 
 function startApp() {
   initializeData();
-  referenceTest();
-
+fixCombinedRoute();
+referenceTest();
+ 
   routes = Object.keys(DATA).sort(
     (a,b)=>a.localeCompare(
       b,"hu",{numeric:true}
