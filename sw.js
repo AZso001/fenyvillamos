@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "fenyvillamos-v3.0";
+const CACHE_NAME = "fenyvillamos-v3.2";
 
 const FILES = [
   "./",
